@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inventory Ultimate</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+:root{
+  --bg:#020617;
+  --card:#0f172a;
+  --text:#e5e7eb;
+  --muted:#94a3b8;
+  --primary:#38bdf8;
+  --danger:#ef4444;
+  --success:#22c55e;
+}
+*{box-sizing:border-box;font-family:Inter,sans-serif}
+body{margin:0;background:var(--bg);color:var(--text)}
+
+.container{max-width:1200px;margin:auto;padding:25px}
+
+button{
+  border:none;border-radius:10px;
+  padding:10px 14px;
+  font-weight:600;
+  cursor:pointer;
+}
+.primary{background:var(--primary);color:#020617}
+input,select{
+  padding:10px;border-radius:10px;
+  background:#020617;color:#fff;
+  border:1px solid #1e293b;
+}
+
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.row input{flex:1}
+
+header{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  margin-bottom:20px;
+  gap:10px;
+  flex-wrap:wrap;
+}
+
+.stats{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(160px,1fr));
+  gap:15px;
+}
+.stat{
+  background:var(--card);
+  padding:18px;
+  border-radius:14px;
+}
+
+.card{
+  background:var(--card);
+  padding:20px;
+  border-radius:14px;
+  margin-top:20px;
+}
+
+/* CATEGORY */
+.category-list{
+  display:flex;
+  gap:8px;
+  flex-wrap:wrap;
+}
+.category-item{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  background:#020617;
+  border:1px solid #1e293b;
+  padding:6px 12px;
+  border-radius:999px;
+  font-size:13px;
+}
+.category-color{
+  width:10px;height:10px;border-radius:50%;
+}
+.category-item button{
+  background:none;
+  color:#ef4444;
+  padding:0 4px;
+  font-size:12px;
+}
+
+/* TABLE */
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;margin-top:10px;min-width:600px}
+th,td{padding:14px;text-align:left}
+th{color:var(--muted)}
+.badge{
+  padding:4px 10px;
+  border-radius:999px;
+  font-size:12px;
+}
+.low{background:var(--danger)}
+.ok{background:var(--success)}
+.btn{font-size:12px;padding:6px 10px}
+.edit{background:#facc15}
+.del{background:#ef4444}
+
+/* MODAL */
+.modal{
+  position:fixed;inset:0;
+  background:rgba(0,0,0,.6);
+  display:none;
+  align-items:center;
+  justify-content:center;
+}
+.modal.active{display:flex}
+.modal-box{
+  background:var(--card);
+  padding:25px;
+  border-radius:14px;
+  width:350px;
+}
+
+/* LOGIN */
+.login{
+  height:100vh;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+.login-box{
+  background:var(--card);
+  padding:30px;
+  border-radius:14px;
+  width:320px;
+}
+</style>
+</head>
+
+<body>
+
+<!-- LOGIN -->
+<div class="login" id="loginPage">
+  <div class="login-box">
+    <h2>Login Inventory</h2>
+    <input id="username" placeholder="admin / user">
+    <button class="primary" onclick="login()">Masuk</button>
+  </div>
+</div>
+
+<!-- APP -->
+<div class="container" id="app" style="display:none">
+
+<header>
+  <h2>📦 Inventory</h2>
+  <div>
+    <span id="roleLabel"></span>
+    <button onclick="logout()">Logout</button>
+  </div>
+</header>
+
+<div class="stats">
+  <div class="stat">Total Item<br><b id="totalItem">0</b></div>
+  <div class="stat">Total Stok<br><b id="totalStock">0</b></div>
+  <div class="stat">Stok Rendah<br><b id="lowStock">0</b></div>
+</div>
+
+<canvas id="chart" height="120"></canvas>
+
+<!-- CATEGORY -->
+<div class="card">
+  <h3>📁 Kategori</h3>
+  <div class="row" id="categoryForm">
+    <input id="newCategory" placeholder="Tambah kategori">
+    <button class="primary" onclick="addCategory()">Tambah</button>
+  </div>
+  <div class="category-list" id="categoryList"></div>
+</div>
+
+<!-- INVENTORY -->
+<div class="card">
+  <h3>📦 Inventory</h3>
+  <div class="row">
+    <input id="search" placeholder="Cari barang">
+    <select id="filterCategory"></select>
+    <button class="primary" id="addItemBtn" onclick="openModal()">+ Tambah</button>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Nama</th>
+          <th>Kategori</th>
+          <th>Stok</th>
+          <th>Status</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+</div>
+
+<!-- MODAL -->
+<div class="modal" id="modal">
+  <div class="modal-box">
+    <input id="itemName" placeholder="Nama barang">
+    <select id="itemCategory"></select>
+    <input id="itemStock" type="number" placeholder="Stok">
+    <button class="primary" onclick="saveItem()">Simpan</button>
+  </div>
+</div>
+
+<script>
+/* ===== AUTH & ROLE ===== */
+let role="user";
+function login(){
+  if(!username.value) return alert("Isi username");
+  role = username.value === "admin" ? "admin" : "user";
+  localStorage.setItem("user",username.value);
+  localStorage.setItem("role",role);
+  startApp();
+}
+function logout(){
+  localStorage.clear();
+  location.reload();
+}
+function startApp(){
+  role = localStorage.getItem("role");
+  roleLabel.innerText = `Role: ${role}`;
+  loginPage.style.display="none";
+  app.style.display="block";
+
+  if(role!=="admin"){
+    categoryForm.style.display="none";
+    addItemBtn.style.display="none";
+  }
+  init();
+}
+if(localStorage.getItem("user")) startApp();
+
+/* ===== DATA ===== */
+let categories = JSON.parse(localStorage.getItem("categories")) || [
+  {name:"Elektronik",color:"#38bdf8"},
+  {name:"ATK",color:"#22c55e"}
+];
+let inventory = JSON.parse(localStorage.getItem("inventory")) || [];
+let editIndex=null;
+let chart;
+
+/* ===== INIT ===== */
+function init(){
+  renderCategories();
+  renderInventory();
+  drawChart();
+}
+
+/* ===== CATEGORY ===== */
+function randomColor(){
+  return `hsl(${Math.random()*360},70%,55%)`;
+}
+
+function addCategory(){
+  const name=newCategory.value.trim();
+  if(!name) return alert("Nama kategori kosong");
+  if(categories.find(c=>c.name===name)) return alert("Kategori sudah ada");
+
+  categories.push({name,color:randomColor()});
+  localStorage.setItem("categories",JSON.stringify(categories));
+  newCategory.value="";
+  renderCategories();
+  renderInventory();
+}
+
+function deleteCategory(name){
+  if(!confirm(`Hapus kategori ${name} dan semua barangnya?`)) return;
+  categories = categories.filter(c=>c.name!==name);
+  inventory = inventory.filter(i=>i.category!==name);
+
+  localStorage.setItem("categories",JSON.stringify(categories));
+  localStorage.setItem("inventory",JSON.stringify(inventory));
+  renderCategories();
+  renderInventory();
+}
+
+function renderCategories(){
+  categoryList.innerHTML="";
+  categories.forEach(c=>{
+    categoryList.innerHTML+=`
+      <div class="category-item">
+        <span class="category-color" style="background:${c.color}"></span>
+        ${c.name}
+        ${role==="admin"?`<button onclick="deleteCategory('${c.name}')">✕</button>`:""}
+      </div>`;
+  });
+
+  filterCategory.innerHTML=`<option value="All">All</option>`;
+  itemCategory.innerHTML="";
+  categories.forEach(c=>{
+    filterCategory.innerHTML+=`<option value="${c.name}">${c.name}</option>`;
+    itemCategory.innerHTML+=`<option value="${c.name}">${c.name}</option>`;
+  });
+}
+
+/* ===== INVENTORY ===== */
+function openModal(){
+  if(categories.length===0) return alert("Tambah kategori dulu");
+  editIndex=null;
+  itemName.value="";
+  itemStock.value="";
+  modal.classList.add("active");
+}
+modal.onclick=e=>{if(e.target===modal)modal.classList.remove("active")}
+
+function saveItem(){
+  const item={
+    name:itemName.value,
+    category:itemCategory.value,
+    stock:+itemStock.value
+  };
+  editIndex!==null?inventory[editIndex]=item:inventory.push(item);
+  localStorage.setItem("inventory",JSON.stringify(inventory));
+  modal.classList.remove("active");
+  renderInventory();
+}
+
+function renderInventory(){
+  tbody.innerHTML="";
+  let total=0,low=0;
+  inventory.forEach((i,idx)=>{
+    const cat=categories.find(c=>c.name===i.category);
+    total+=i.stock;
+    if(i.stock<5)low++;
+
+    tbody.innerHTML+=`
+    <tr>
+      <td>${i.name}</td>
+      <td><span style="color:${cat?.color||'#fff'}">${i.category}</span></td>
+      <td>${i.stock}</td>
+      <td><span class="badge ${i.stock<5?"low":"ok"}">${i.stock<5?"Rendah":"Aman"}</span></td>
+      <td>
+        ${role==="admin"?`
+          <button class="btn edit" onclick="editItem(${idx})">Edit</button>
+          <button class="btn del" onclick="removeItem(${idx})">Hapus</button>`:"-"}
+      </td>
+    </tr>`;
+  });
+  totalItem.innerText=inventory.length;
+  totalStock.innerText=total;
+  lowStock.innerText=low;
+  updateChart();
+}
+
+function editItem(i){
+  editIndex=i;
+  itemName.value=inventory[i].name;
+  itemCategory.value=inventory[i].category;
+  itemStock.value=inventory[i].stock;
+  modal.classList.add("active");
+}
+function removeItem(i){
+  inventory.splice(i,1);
+  localStorage.setItem("inventory",JSON.stringify(inventory));
+  renderInventory();
+}
+
+/* ===== FILTER ===== */
+search.oninput=filter;
+filterCategory.onchange=filter;
+function filter(){
+  const q=search.value.toLowerCase();
+  const c=filterCategory.value;
+  tbody.innerHTML="";
+  inventory.filter(i=>
+    i.name.toLowerCase().includes(q)&&(c==="All"||i.category===c)
+  ).forEach(i=>{
+    const cat=categories.find(x=>x.name===i.category);
+    tbody.innerHTML+=`
+    <tr>
+      <td>${i.name}</td>
+      <td style="color:${cat?.color}">${i.category}</td>
+      <td>${i.stock}</td>
+      <td><span class="badge ${i.stock<5?"low":"ok"}">${i.stock<5?"Rendah":"Aman"}</span></td>
+      <td>-</td>
+    </tr>`;
+  });
+}
+
+/* ===== PIE CHART PER KATEGORI ===== */
+function drawChart(){
+  chart=new Chart(chart,{
+    type:"pie",
+    data:{labels:[],datasets:[{data:[],backgroundColor:[]}]}
+  });
+}
+function updateChart(){
+  const data={};
+  inventory.forEach(i=>{
+    data[i.category]=(data[i.category]||0)+i.stock;
+  });
+
+  chart.data.labels=[];
+  chart.data.datasets[0].data=[];
+  chart.data.datasets[0].backgroundColor=[];
+
+  categories.forEach(c=>{
+    if(data[c.name]){
+      chart.data.labels.push(c.name);
+      chart.data.datasets[0].data.push(data[c.name]);
+      chart.data.datasets[0].backgroundColor.push(c.color);
+    }
+  });
+  chart.update();
+}
+</script>
+
+</body>
+</html>
